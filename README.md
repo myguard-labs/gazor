@@ -172,6 +172,21 @@ queries sent, a failed engine negotiation is a hard error rather than a silent
 "not spam", a `Client` is mutex-serialised for concurrent use, and MIME parsing is
 depth- and count-limited.
 
+## Prebuilt binaries
+
+[Releases](https://github.com/myguard-labs/gazor/releases) carry static, cgo-free
+binaries for Linux and FreeBSD, each for amd64 and arm64. The `download.sh`
+script in the gozer repository fetches the latest one and installs it only if
+its checksum matches the release's `checksums.txt`. Give it the OS, the
+architecture, the destination directory and `gazor`:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/myguard-labs/gozer/main/download.sh
+sh download.sh freebsd amd64 /usr/local/bin gazor
+```
+
+On FreeBSD without curl, use `fetch` with the same URL.
+
 ## Build / test
 
 ```sh
