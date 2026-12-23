@@ -2,6 +2,7 @@ package razor
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"encoding/hex"
 	"os"
 	"strconv"
@@ -32,8 +33,10 @@ func TestProtocolParity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
-		parts := c.prepare(raw)
-		c.computeSigs(parts, "7542-10")
+		parts := c.prepare(raw).parts
+		if _, err := c.computeSigs(parts, "7542-10"); err != nil {
+			t.Fatal(err)
+		}
 		cache[file] = parts
 		return parts
 	}
@@ -59,6 +62,11 @@ func TestProtocolParity(t *testing.T) {
 		case "B64":
 			if got := hextobase64(cols[1]); got != cols[2] {
 				t.Errorf("hextobase64(%s) = %q, want %q", cols[1], got, cols[2])
+			}
+		case "PART":
+			sum := sha256.Sum256(partAt(cols[1], cols[2]).body)
+			if got := hex.EncodeToString(sum[:]); got != cols[3] {
+				t.Errorf("%s part %s: headers or body differ from perl", cols[1], cols[2])
 			}
 		case "CLEAN4":
 			if got := hex.EncodeToString(partAt(cols[1], cols[2]).cleaned); got != cols[3] {

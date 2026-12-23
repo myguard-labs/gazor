@@ -1,0 +1,9 @@
+op check
+sig 8 LPyxX6Ghn5UA
+< "sn=C&srl=1&ep4=7542-10\r\n"
+> "a=g&pm=state\r\n"
+< "-ac=50\r\nbql=50\r\nbqs=128\r\ndre=8\r\nse=88\r\nsn=C\r\n.\r\n"
+> "a=c&e=8&s=LPyxX6Ghn5UA\r\n"
+< "p=0\r\n"
+> "a=q\r\n"
+exit 1

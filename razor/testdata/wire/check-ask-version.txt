@@ -1,0 +1,10 @@
+op check
+mail mail/html.eml
+< "sn=C&srl=1&ep4=7542-10&a=cg\r\n"
+> "cn=razor-agents&cv=2.84\r\n"
+> "a=g&pm=state\r\n"
+< "-ac=50\r\nbql=50\r\nbqs=128\r\ndre=8\r\nse=88\r\nsn=C\r\n.\r\n"
+> "-a=c&e=4&ep4=7542-10&s=uOdRdOEVdo8VqryxO7YBFKUrzAEA\r\na=c&e=8&s=A1X0JdhQn5UA\r\n.\r\n"
+< "-p=0\r\np=0\r\n.\r\n"
+> "a=q\r\n"
+exit 1

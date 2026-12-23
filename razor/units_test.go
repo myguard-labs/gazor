@@ -52,8 +52,8 @@ func TestToBatchedQueryGolden(t *testing.T) {
 		t.Errorf("toBatchedQuery =\n  %q\nwant\n  %q", got, want)
 	}
 	// from_batched_query must invert the multi-line batch back to 4 queries.
-	back := fromBatchedQuery("-a=c&e=8&s=S1\r\na=c&e=8&s=S2\r\na=c&e=8&s=S3\r\na=c&e=8&s=S4")
-	if len(back) != 4 || back[0]["s"] != "S1" || back[3]["s"] != "S4" || back[2]["e"] != "8" {
+	back, err := fromBatchedQuery("-a=c&e=8&s=S1\r\na=c&e=8&s=S2\r\na=c&e=8&s=S3\r\na=c&e=8&s=S4", 4)
+	if err != nil || len(back) != 4 || back[0]["s"] != "S1" || back[3]["s"] != "S4" || back[2]["e"] != "8" {
 		t.Errorf("fromBatchedQuery roundtrip = %v", back)
 	}
 }

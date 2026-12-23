@@ -1,0 +1,9 @@
+op check
+mail mail/links.eml
+< "sn=C&srl=1&ep4=7542-10\r\n"
+> "a=g&pm=state\r\n"
+< "-ac=50\r\nbql=50\r\nbqs=128\r\ndre=8\r\nse=80\r\nsn=C\r\n.\r\n"
+> "-a=c&e=8&s=LPyxX6Ghn5UA\r\na=c&e=8&s=GeEnfjtJn5UA\r\na=c&e=8&s=A1X0JdhQn5UA\r\na=c&e=8&s=4cc8fFtAn5UA\r\na=c&e=8&s=kFtMWv03n5UA\r\n.\r\n"
+< "-p=1&cf=10\r\np=1&cf=10\r\np=1&cf=10\r\np=1&cf=10\r\np=1&cf=10\r\n.\r\n"
+> "a=q\r\n"
+exit 1

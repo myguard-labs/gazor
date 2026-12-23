@@ -1,8 +1,6 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -53,38 +51,4 @@ func TestReadCapped(t *testing.T) {
 	if _, err := readCapped(strings.NewReader("123456"), 5); err != errTooLarge {
 		t.Errorf("over max: want errTooLarge, got %v", err)
 	}
-}
-
-func TestServeConcurrencyGate(t *testing.T) {
-	// maxConc 1: a second concurrent request gets 503 while the first holds the slot.
-	release := make(chan struct{})
-	entered := make(chan struct{})
-	cfg := serveConfig{maxConc: 1}
-	if cfg.maxConc < 1 {
-		cfg.maxConc = 8
-	}
-	sem := make(chan struct{}, cfg.maxConc)
-	gate := func(next http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-				next(w, r)
-			default:
-				w.WriteHeader(http.StatusServiceUnavailable)
-			}
-		}
-	}
-	h := gate(func(w http.ResponseWriter, r *http.Request) {
-		close(entered)
-		<-release
-	})
-	go h(httptest.NewRecorder(), httptest.NewRequest("POST", "/check", nil))
-	<-entered // first request holds the only slot
-	rec := httptest.NewRecorder()
-	h(rec, httptest.NewRequest("POST", "/check", nil))
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("second concurrent request = %d, want 503", rec.Code)
-	}
-	close(release)
 }

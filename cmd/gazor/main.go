@@ -51,20 +51,21 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("gazor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	env := envReader{stderr}
 	server := fs.String("server", os.Getenv("GAZOR_SERVER"), "explicit catalogue/nomination server (skips discovery)")
 	discovery := fs.String("discovery", envStr("GAZOR_DISCOVERY", razor.DefaultDiscovery), "discovery server(s), comma-separated; tried in order")
-	port := fs.Int("port", envIntDefault("GAZOR_PORT", razor.DefaultPort), "server port")
-	timeout := fs.Duration("timeout", envDur("GAZOR_TIMEOUT", 15*time.Second), "network timeout")
+	port := fs.Int("port", env.num("GAZOR_PORT", razor.DefaultPort), "server port")
+	timeout := fs.Duration("timeout", env.dur("GAZOR_TIMEOUT", defaultTimeout), "network timeout")
 	minCf := fs.String("min-cf", envStr("GAZOR_MIN_CF", "ac"), "min confidence: ac, ac+N, ac-N, or a number")
 	homedir := fs.String("homedir", os.Getenv("GAZOR_HOMEDIR"), "Razor2 home dir for the identity file (default ~/.razor, also honours RAZOR_HOME)")
 	user := fs.String("user", "", "identity user (report/revoke; default GAZOR_USER/RAZOR_USER or identity file)")
 	pass := fs.String("pass", "", "identity pass (report/revoke; default GAZOR_PASS/RAZOR_PASS or identity file)")
-	verbose := fs.Bool("verbose", envBool("GAZOR_VERBOSE"), "log per-operation detail (errors are logged regardless)")
+	verbose := fs.Bool("verbose", env.on("GAZOR_VERBOSE"), "log per-operation detail (errors are logged regardless)")
 	listen := fs.String("listen", envStr("GAZOR_LISTEN", "127.0.0.1:8079"), "serve: HTTP listen address host:port — serves /check,/report,/revoke,/metrics,/healthz (default loopback 127.0.0.1:8079; '' disables TCP)")
 	unixSock := fs.String("unix", os.Getenv("GAZOR_UNIX"), "serve: also serve the HTTP API on this Unix socket path (optional)")
-	token := fs.String("token", os.Getenv("GAZOR_TOKEN"), "serve: shared-secret token; required to bind a non-loopback address")
-	maxConc := fs.Int("max-concurrent", envIntDefault("GAZOR_MAX_CONCURRENT", runtime.NumCPU()), "serve: max in-flight requests, default = CPU count (over the limit -> 503)")
-	logStdout := fs.Bool("log-stdout", envBool("GAZOR_LOG_STDOUT"), "serve: send info/access logs to stdout; errors stay on stderr")
+	token := fs.String("token", "", "serve: shared-secret token, default GAZOR_TOKEN; required to bind a non-loopback address")
+	maxConc := fs.Int("max-concurrent", env.num("GAZOR_MAX_CONCURRENT", runtime.NumCPU()), "serve: max in-flight requests, default = CPU count (over the limit -> 503)")
+	logStdout := fs.Bool("log-stdout", env.on("GAZOR_LOG_STDOUT"), "serve: send info/access logs to stdout; errors stay on stderr")
 	out := fs.String("out", "", "register: write the new identity (user=/pass=, 0600) to this file (default <homedir>/identity if absent)")
 	showVer := fs.Bool("version", false, "print version and exit")
 
@@ -85,6 +86,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// before it — Go's flag package otherwise stops at the first positional.
 	if err := fs.Parse(rest[1:]); err != nil {
 		return 2
+	}
+	if *showVer {
+		fmt.Fprintln(stdout, "gazor", version)
+		return 0
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "unexpected argument %q after %s\n", fs.Arg(0), op)
+		return 2
+	}
+	// Not a flag default: the usage text prints those, and it ends up in logs.
+	tokenSet := false
+	fs.Visit(func(f *flag.Flag) { tokenSet = tokenSet || f.Name == "token" })
+	if !tokenSet {
+		*token = os.Getenv("GAZOR_TOKEN")
 	}
 
 	home := razor.ResolveHome(*homedir)
@@ -235,29 +250,48 @@ func envStr(key, def string) string {
 	return def
 }
 
-func envIntDefault(key string, def int) int {
-	if v := os.Getenv(key); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
-	}
-	return def
+// envReader reads typed environment variables and warns about a value it cannot
+// use, because the default that replaces it may not be what the operator meant.
+type envReader struct{ warn io.Writer }
+
+func (e envReader) bad(key, want string) {
+	fmt.Fprintf(e.warn, "gazor: ignoring %s: want %s\n", key, want)
 }
 
-func envDur(key string, def time.Duration) time.Duration {
-	if v := os.Getenv(key); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			return d
-		}
+func (e envReader) num(key string, def int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
 	}
-	return def
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		e.bad(key, "a whole number")
+		return def
+	}
+	return n
 }
 
-func envBool(key string) bool {
+func (e envReader) dur(key string, def time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		e.bad(key, "a duration with a unit, such as 15s")
+		return def
+	}
+	return d
+}
+
+func (e envReader) on(key string) bool {
 	switch strings.ToLower(os.Getenv(key)) {
 	case "1", "true", "yes", "on":
 		return true
+	case "", "0", "false", "no", "off":
+		return false
 	}
+	e.bad(key, "true or false")
 	return false
 }
 

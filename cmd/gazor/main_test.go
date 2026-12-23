@@ -118,6 +118,7 @@ func serveFake(conn net.Conn, spam bool) {
 }
 
 func TestCLICheckSpam(t *testing.T) {
+	t.Setenv("GAZOR_MIN_CF", "")
 	h, p := fakeRazor(t, true)
 	code, out, errb := runCLI(t, []string{"--server", h, "--port", strconv.Itoa(p), "--timeout", "3s", "check"}, spamMail)
 	if code != 0 {
@@ -126,6 +127,7 @@ func TestCLICheckSpam(t *testing.T) {
 }
 
 func TestCLICheckHam(t *testing.T) {
+	t.Setenv("GAZOR_MIN_CF", "")
 	h, p := fakeRazor(t, false)
 	code, _, errb := runCLI(t, []string{"--server", h, "--port", strconv.Itoa(p), "--timeout", "3s", "check"}, spamMail)
 	if code != 1 {

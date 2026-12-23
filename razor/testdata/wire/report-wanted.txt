@@ -1,0 +1,15 @@
+op report
+mail mail/links.eml
+< "sn=C&srl=1&ep4=7542-10\r\n"
+> "a=g&pm=state\r\n"
+< "-ac=50\r\nbql=50\r\nbqs=128\r\ndre=4\r\nse=88\r\nsn=C\r\n.\r\n"
+> "a=ai&cn=razor-agents&cv=2.84&user=me%40example.com\r\n"
+< "achal=0123456789abcdef0123456789abcdef01234567\r\n"
+> "a=auth&aresp=rrl60H2Ey3uxlqT7ub75qHiA7aYA\r\n"
+< "res=1\r\n"
+> "a=r&e=4&ep4=7542-10&s=bacpeDLiLKa4x5mYC3WrJVjfRdIA\r\n"
+< "err=230\r\n"
+> "-a=r&message=*\r\nFrom: a@example.com\nSubject: test\n\r\nX-Razor2-Agent: Razor-Agents v2.84\n\nfirst http://one.example.com/a and http://same-line.example.net/\nnext http://between.example.org/x\nwww.auto-one.com and\n www.auto-two.com\nlast http://tail-a.com/ http://tail-b.com:80/q http://tail-a.com/\n\r\n.\r\n"
+< "res=1\r\n"
+> "a=q\r\n"
+exit 0
