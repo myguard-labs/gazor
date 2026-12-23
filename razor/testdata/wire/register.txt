@@ -1,0 +1,8 @@
+op register
+< "sn=C&srl=1&ep4=7542-10\r\n"
+> "a=g&pm=state\r\n"
+< "-ac=50\r\nbql=50\r\nbqs=128\r\ndre=8\r\nse=88\r\nsn=C\r\n.\r\n"
+> "a=reg&pass=secret&registrar=Razor-Agents%20v2.84&user=me%40example.com\r\n"
+< "pass=secret&res=1&user=me%40example.com\r\n"
+> "a=q\r\n"
+exit 0

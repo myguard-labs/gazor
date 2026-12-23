@@ -1,0 +1,6 @@
+From: a@example.com
+Subject: test
+
+some text
+Content-Transfer-Encoding: base64
+JmFtcDsg=aHR0cDovL3cz

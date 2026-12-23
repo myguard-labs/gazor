@@ -1,7 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -10,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/myguard-labs/gazor/razor"
@@ -66,27 +70,44 @@ func isLoopbackListen(addr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// runServe starts the HTTP daemon: /check, /report, /revoke (gozer-shaped JSON),
-// /metrics (Prometheus), /healthz. A FRESH razor.Client is built per request
-// (cfg.newClient) — the Razor2 session state is per-connection, so sharing one
-// Client would serialise every request behind its mutex. This mirrors how gozer
-// uses the library and keeps `gazor serve` a faithful sidecar of `gdcc serve`.
-func runServe(cfg serveConfig, stderr io.Writer) int {
-	var infoW io.Writer = stderr
-	if cfg.logStdout {
-		infoW = os.Stdout
-	}
-	info := log.New(infoW, "gazor: ", 0)
-	errl := log.New(stderr, "gazor: ", 0)
+const (
+	defaultTimeout = 15 * time.Second
+	readTimeout    = 30 * time.Second
+	defaultMaxConc = 8 // when --max-concurrent is below 1
+)
 
-	if err := cfg.safetyCheck(); err != nil {
-		errl.Println("serve:", err)
-		return 2
+// removeStaleSocket clears the --unix path for a new listener. Only a socket that
+// nobody answers on is removed: any other file is not ours to delete, and a live
+// socket belongs to another instance.
+func removeStaleSocket(path string) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("%s exists and is not a socket", path)
+	}
+	conn, err := net.DialTimeout("unix", path, time.Second)
+	if err == nil {
+		_ = conn.Close()
+		return fmt.Errorf("%s is in use by a running server", path)
+	}
+	// Any other error, such as a full queue or no permission, can come from a
+	// server that is running.
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		return fmt.Errorf("%s may be in use: %w", path, err)
+	}
+	return os.Remove(path)
+}
+
+// newHandler builds the complete HTTP handler, including the concurrency limit.
+func newHandler(cfg serveConfig, m *metrics, info *log.Logger) http.Handler {
 	if cfg.maxConc < 1 {
-		cfg.maxConc = 8
+		cfg.maxConc = defaultMaxConc
 	}
-	m := newMetrics()
 	// Bound in-flight requests: each opens a razor TCP session, so an unbounded
 	// server is a connection/goroutine storm under load. Over the limit -> 503.
 	sem := make(chan struct{}, cfg.maxConc)
@@ -115,21 +136,72 @@ func runServe(cfg serveConfig, stderr io.Writer) int {
 		}
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/healthz", getOnly(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "ok\n")
-	})
-	mux.Handle("/metrics", m)
-	mux.HandleFunc("/check", cfg.auth(gate(access("check", m.instrument(checkHandler(cfg, m))))))
-	mux.HandleFunc("/report", cfg.auth(gate(access("report", m.instrument(reportHandler(cfg, m))))))
-	mux.HandleFunc("/revoke", cfg.auth(gate(access("revoke", m.instrument(revokeHandler(cfg, m))))))
+	}))
+	mux.HandleFunc("/metrics", getOnly(m.ServeHTTP))
+	for name, h := range map[string]http.HandlerFunc{
+		"check":  checkHandler(cfg, m),
+		"report": reportHandler(cfg, m),
+		"revoke": revokeHandler(cfg, m),
+	} {
+		mux.HandleFunc("/"+name, noBrowser(cfg.auth(gate(access(name, m.instrument(h))))))
+	}
+	return mux
+}
 
-	// WriteTimeout must exceed the razor client budget so a slow upstream is
-	// not cut off mid-exchange; IdleTimeout bounds keep-alive connections.
+// getOnly restricts a read-only endpoint to GET and HEAD.
+func getOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "GET required", http.StatusMethodNotAllowed)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// noBrowser refuses requests sent by a web page. Browsers add Origin to every
+// POST, mail software does not; without this check any site the user visits could
+// report mail through a tokenless server on loopback.
+func noBrowser(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != "" {
+			http.Error(w, "browser requests are not accepted", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// runServe starts the HTTP daemon: /check, /report, /revoke (gozer-shaped JSON),
+// /metrics (Prometheus), /healthz. A FRESH razor.Client is built per request
+// (cfg.newClient) — the Razor2 session state is per-connection, so sharing one
+// Client would serialise every request behind its mutex. This mirrors how gozer
+// uses the library and keeps `gazor serve` a faithful sidecar of `gdcc serve`.
+func runServe(cfg serveConfig, stderr io.Writer) int {
+	var infoW io.Writer = stderr
+	if cfg.logStdout {
+		infoW = os.Stdout
+	}
+	info := log.New(infoW, "gazor: ", 0)
+	errl := log.New(stderr, "gazor: ", 0)
+
+	if err := cfg.safetyCheck(); err != nil {
+		errl.Println("serve:", err)
+		return 2
+	}
+	if cfg.timeout <= 0 {
+		cfg.timeout = defaultTimeout // what the client uses for a zero timeout
+	}
+	// The write timeout starts when the request header is in, so it has to cover
+	// the upload and the razor budget, and leave time for the answer.
 	srv := &http.Server{
-		Handler:           mux,
+		Handler:           newHandler(cfg, newMetrics(), info),
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      cfg.timeout + 15*time.Second,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      readTimeout + cfg.timeout + 15*time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
@@ -144,7 +216,10 @@ func runServe(cfg serveConfig, stderr io.Writer) int {
 		info.Println("listening on", cfg.listen)
 	}
 	if cfg.unix != "" {
-		_ = os.Remove(cfg.unix)
+		if err := removeStaleSocket(cfg.unix); err != nil {
+			errl.Println("listen unix:", err)
+			return 1
+		}
 		ln, err := net.Listen("unix", cfg.unix)
 		if err != nil {
 			errl.Println("listen unix:", err)
@@ -194,7 +269,7 @@ func checkHandler(cfg serveConfig, m *metrics) http.HandlerFunc {
 			return
 		}
 		m.inc(&m.checkTotal)
-		spam, err := cfg.newClient().Check(msg)
+		spam, err := cfg.newClient().CheckContext(r.Context(), msg)
 		if err != nil {
 			m.inc(&m.errorTotal)
 			m.verdictInc("unknown")
@@ -217,7 +292,7 @@ func reportHandler(cfg serveConfig, m *metrics) http.HandlerFunc {
 			return
 		}
 		m.inc(&m.reportTotal)
-		if err := cfg.newClient().Report(msg); err != nil {
+		if err := cfg.newClient().ReportContext(r.Context(), msg); err != nil {
 			m.inc(&m.errorTotal)
 			writeJSON(w, http.StatusBadGateway, map[string]bool{"reported": false})
 			return
@@ -233,7 +308,7 @@ func revokeHandler(cfg serveConfig, m *metrics) http.HandlerFunc {
 			return
 		}
 		m.inc(&m.revokeTotal)
-		if err := cfg.newClient().Revoke(msg); err != nil {
+		if err := cfg.newClient().RevokeContext(r.Context(), msg); err != nil {
 			m.inc(&m.errorTotal)
 			writeJSON(w, http.StatusBadGateway, map[string]bool{"revoked": false})
 			return
@@ -244,6 +319,7 @@ func revokeHandler(cfg serveConfig, m *metrics) http.HandlerFunc {
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
 		return nil, fmt.Errorf("method")
 	}
@@ -271,6 +347,7 @@ func (cfg serveConfig) auth(next http.HandlerFunc) http.HandlerFunc {
 	if cfg.token == "" {
 		return next
 	}
+	want := sha256.Sum256([]byte(cfg.token))
 	return func(w http.ResponseWriter, r *http.Request) {
 		got := r.Header.Get("X-GAZOR-Token")
 		if got == "" {
@@ -278,7 +355,9 @@ func (cfg serveConfig) auth(next http.HandlerFunc) http.HandlerFunc {
 				got = strings.TrimPrefix(a, "Bearer ")
 			}
 		}
-		if got != cfg.token {
+		// Comparing hashes hides the token's length as well as its content.
+		sum := sha256.Sum256([]byte(got))
+		if subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

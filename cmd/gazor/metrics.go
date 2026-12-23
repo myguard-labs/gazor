@@ -79,9 +79,9 @@ func (m *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	counter := func(name, help string, v uint64) {
 		fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s counter\n%s %d\n", name, help, name, name, v)
 	}
-	counter("gazor_check_total", "Total /check requests.", atomic.LoadUint64(&m.checkTotal))
-	counter("gazor_report_total", "Total /report requests.", atomic.LoadUint64(&m.reportTotal))
-	counter("gazor_revoke_total", "Total /revoke requests.", atomic.LoadUint64(&m.revokeTotal))
+	counter("gazor_check_total", "Messages received on /check.", atomic.LoadUint64(&m.checkTotal))
+	counter("gazor_report_total", "Messages received on /report.", atomic.LoadUint64(&m.reportTotal))
+	counter("gazor_revoke_total", "Messages received on /revoke.", atomic.LoadUint64(&m.revokeTotal))
 	counter("gazor_error_total", "Total backend errors.", atomic.LoadUint64(&m.errorTotal))
 
 	fmt.Fprint(w, "# HELP gazor_verdict_total Check verdicts by action.\n# TYPE gazor_verdict_total counter\n")
@@ -89,14 +89,16 @@ func (m *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "gazor_verdict_total{verdict=\"accept\"} %d\n", atomic.LoadUint64(&m.verdict.accept))
 	fmt.Fprintf(w, "gazor_verdict_total{verdict=\"unknown\"} %d\n", atomic.LoadUint64(&m.verdict.unknown))
 
+	// Copy first: a slow reader must not hold up requests that record a latency.
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	bcounts, sum, count := append([]uint64(nil), m.bcounts...), m.sum, m.count
+	m.mu.Unlock()
 	fmt.Fprint(w, "# HELP gazor_latency_seconds Check/report/revoke latency.\n# TYPE gazor_latency_seconds histogram\n")
 	for i, b := range m.buckets {
 		fmt.Fprintf(w, "gazor_latency_seconds_bucket{le=\"%s\"} %d\n",
-			strconv.FormatFloat(b, 'g', -1, 64), m.bcounts[i])
+			strconv.FormatFloat(b, 'g', -1, 64), bcounts[i])
 	}
-	fmt.Fprintf(w, "gazor_latency_seconds_bucket{le=\"+Inf\"} %d\n", m.count)
-	fmt.Fprintf(w, "gazor_latency_seconds_sum %s\n", strconv.FormatFloat(m.sum, 'g', -1, 64))
-	fmt.Fprintf(w, "gazor_latency_seconds_count %d\n", m.count)
+	fmt.Fprintf(w, "gazor_latency_seconds_bucket{le=\"+Inf\"} %d\n", count)
+	fmt.Fprintf(w, "gazor_latency_seconds_sum %s\n", strconv.FormatFloat(sum, 'g', -1, 64))
+	fmt.Fprintf(w, "gazor_latency_seconds_count %d\n", count)
 }

@@ -1,0 +1,15 @@
+op report
+mail mail/multipart.eml
+< "sn=C&srl=1&ep4=7542-10\r\n"
+> "a=g&pm=state\r\n"
+< "-ac=50\r\nbql=50\r\nbqs=128\r\ndre=4\r\nse=88\r\nsn=C\r\n.\r\n"
+> "a=ai&cn=razor-agents&cv=2.84&user=me%40example.com\r\n"
+< "achal=0123456789abcdef0123456789abcdef01234567\r\n"
+> "a=auth&aresp=rrl60H2Ey3uxlqT7ub75qHiA7aYA\r\n"
+< "res=1\r\n"
+> "-a=r&e=4&ep4=7542-10&s=N2c-FcfhBgp0EJ4s83rD157cZQwA\r\na=r&e=4&ep4=7542-10&s=Rx6yV6Fr5o82gcJ4NlfOcXc8OpYA\r\n.\r\n"
+< "-err=230\r\nerr=230\r\n.\r\n"
+> "-a=r&message=*\r\nFrom: multi@example.com\nSubject: multipart alt\nMIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"BOUND42\"\n\r\nX-Razor2-Agent: Razor-Agents v2.84\nContent-Type: text/plain\n\nPlain part: visit http://plain.example.com/x now.\r\nX-Razor2-Agent: Razor-Agents v2.84\nContent-Type: text/html\n\n<HTML><BODY>HTML part <A HREF=\"http://html.example.com/y\">link</A> &amp; more</BODY></HTML>\r\n.\r\n"
+< "res=1\r\n"
+> "a=q\r\n"
+exit 0

@@ -1,0 +1,13 @@
+op revoke
+mail mail/multipart.eml
+< "sn=C&srl=1&ep4=7542-10\r\n"
+> "a=g&pm=state\r\n"
+< "-ac=50\r\nbql=50\r\nbqs=128\r\ndre=4\r\nse=08\r\nsn=C\r\n.\r\n"
+> "a=ai&cn=razor-agents&cv=2.84&user=me%40example.com\r\n"
+< "achal=0123456789abcdef0123456789abcdef01234567\r\n"
+> "a=auth&aresp=rrl60H2Ey3uxlqT7ub75qHiA7aYA\r\n"
+< "res=1\r\n"
+> "-a=revoke&e=4&s=N2c-FcfhBgp0EJ4s83rD157cZQwA\r\na=revoke&e=4&s=Rx6yV6Fr5o82gcJ4NlfOcXc8OpYA\r\n.\r\n"
+< "-res=1\r\nres=1\r\n.\r\n"
+> "a=q\r\n"
+exit 0

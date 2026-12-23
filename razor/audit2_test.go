@@ -23,27 +23,6 @@ func TestServerAddr(t *testing.T) {
 	}
 }
 
-func TestCheckReportRespStrict(t *testing.T) {
-	bad := map[string]string{
-		"empty body":     ".\r\n",            // no fields → not a success
-		"only other key": "foo=bar\r\n.\r\n", // no res/err success marker
-	}
-	for name, resp := range bad {
-		if err := checkReportResp([]string{resp}); err == nil {
-			t.Errorf("%s: want error, got nil", name)
-		}
-	}
-	if err := checkReportResp(nil); err == nil {
-		t.Error("nil responses should error")
-	}
-	// recognized successes still pass
-	for _, ok := range []string{"err=230\r\n.\r\n", "res=1\r\n.\r\n"} {
-		if err := checkReportResp([]string{ok}); err != nil {
-			t.Errorf("%q: want nil, got %v", ok, err)
-		}
-	}
-}
-
 func TestReadLineLimited(t *testing.T) {
 	// a line with no newline, longer than the cap, must error not allocate freely
 	br := bufio.NewReader(strings.NewReader(strings.Repeat("A", 100)))

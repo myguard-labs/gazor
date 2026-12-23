@@ -1,0 +1,8 @@
+From: a@example.com
+Subject: test
+
+first http://one.example.com/a and http://same-line.example.net/
+next http://between.example.org/x
+www.auto-one.com and
+ www.auto-two.com
+last http://tail-a.com/ http://tail-b.com:80/q http://tail-a.com/

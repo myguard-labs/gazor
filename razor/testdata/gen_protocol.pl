@@ -21,6 +21,7 @@ use Razor2::Preproc::deBase64;
 use Razor2::Preproc::deQP;
 use Razor2::Preproc::deHTML;
 use Razor2::Preproc::deNewline;
+use Digest::SHA qw(sha256_hex);
 
 # hextobase64 vectors
 for my $h (qw(abc 000000 ffffff 123456 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678)) {
@@ -57,6 +58,7 @@ for my $f (sort glob("mail/*.eml")) {
         my ($wsigs) = $w->whiplash($c8);
         my @s8 = $wsigs ? map { hextobase64($_) } @$wsigs : ();
 
+        print "PART\t$f\t$idx\t" . sha256_hex($$pref) . "\n"; # headers included
         print "CLEAN4\t$f\t$idx\t" . unpack("H*", $c4) . "\n";
         print "CLEAN8\t$f\t$idx\t" . unpack("H*", $c8) . "\n";
         print "MAIL\t$f\t$idx\t$sig4\t" . join(",", @s8) . "\n";
