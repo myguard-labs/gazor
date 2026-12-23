@@ -35,8 +35,8 @@ _ = c.Revoke(msg)
 sigs := razor.Signatures(msg)               // only compute, no network
 ```
 
-A `Client` handles one operation at a time. For parallel lookups, make one per message:
-the list of servers is shared between them, so they do not each look it up again.
+A `Client` handles one operation at a time. For parallel lookups, make one per message.
+They can reuse each other's list of servers, which is kept for five minutes.
 
 ## Install
 
@@ -91,7 +91,7 @@ the default is used.
 | `--verbose` | `GAZOR_VERBOSE` | Log every operation. Errors are always logged. |
 | `--listen` | `GAZOR_LISTEN` | `serve`: address, default `127.0.0.1:8079`. |
 | `--unix` | `GAZOR_UNIX` | `serve`: Unix socket. |
-| `--token` | `GAZOR_TOKEN` | `serve`: shared secret. Required for any address other than loopback. |
+| `--token` | `GAZOR_TOKEN` | `serve`: shared secret. Required for any TCP address other than loopback. |
 | `--max-concurrent` | `GAZOR_MAX_CONCURRENT` | `serve`: requests handled at once. Default the number of CPUs. |
 | `--log-stdout` | `GAZOR_LOG_STDOUT` | `serve`: send informational lines to stdout. Errors and warnings stay on stderr. |
 
@@ -143,8 +143,8 @@ A message with more than 1,024 parts or links can get a `502` too. gazor looks a
 of each, and if none of those is listed it does not call the message clean. In the
 library that is `razor.ErrIncomplete`.
 
-The token goes in `X-GAZOR-Token` or `Authorization: Bearer`. On loopback you can do
-without one. On any other address gazor refuses to start.
+The token goes in `X-GAZOR-Token` or `Authorization: Bearer`. On loopback or a Unix
+socket you can do without one. On any other address gazor refuses to start.
 
 An existing file at the `--unix` path is replaced only if it is a socket nobody
 listens on. `/report` and `/revoke` are always logged, `/check` only with `--verbose`.
