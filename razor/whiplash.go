@@ -54,11 +54,11 @@ func whiplash(text string, max int) []string {
 }
 
 // perlChr is perl chr() on a byte string: one byte up to 255, UTF-8 above.
-func perlChr(n int) string {
+func perlChr(n int64) string {
 	if n >= 0 && n <= 0xff {
 		return string([]byte{byte(n)})
 	}
-	return string(rune(n)) // #nosec G115 -- at most three decimal digits
+	return string(rune(n)) // #nosec G115 -- parsed as 32 bits
 }
 
 // extractHosts returns the distinct hosts named by the URLs in text, in order of
@@ -67,12 +67,12 @@ func perlChr(n int) string {
 func extractHosts(text string, max int) []string {
 	if strings.IndexByte(text, '%') >= 0 {
 		text = reHexEsc.ReplaceAllStringFunc(text, func(m string) string {
-			return perlChr(hexval(m[1])<<4 | hexval(m[2]))
+			return perlChr(int64(hexval(m[1])<<4 | hexval(m[2])))
 		})
 	}
 	if strings.Contains(text, "&#") {
 		text = reDecEsc.ReplaceAllStringFunc(text, func(m string) string {
-			n, _ := strconv.Atoi(reDecEsc.FindStringSubmatch(m)[1])
+			n, _ := strconv.ParseInt(reDecEsc.FindStringSubmatch(m)[1], 10, 32)
 			return perlChr(n)
 		})
 	}
